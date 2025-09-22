@@ -13,20 +13,30 @@
         </div>
         <div class="options-container">
             <form id="map-options">
-                <label for="map-select">Nivel de dificultad</label>
-                <select name="map-select" id="map-select">
-                    <option value="easy" selected>Fácil</option>
-                    <option value="medium">Normal</option>
-                    <option value="hard">Difícil</option>
-                </select>
-                <button type="submit" id="submit-btn">Crear Mapa</button>
+                <div>
+                    <label for="map-select">Nivel de dificultad:</label>
+                    <select name="map-select" id="map-select">
+                        <option value="easy" selected>Fácil</option>
+                        <option value="medium">Normal</option>
+                        <option value="hard">Difícil</option>
+                    </select>
+                </div>
+                <div class="helpers">
+                    <div>
+                        <div>
+                            <span class="dimensions-span"></span> | <span class="mines-span"></span>
+                        </div>
+                        <button type="submit" id="submit-btn">Crear Mapa</button>
+                    </div>
+                </div>
             </form>
-            <div class="helpers">
-                <p>
-                    <span class="dimensions-span"></span>
-                    <span class="mines-span"></span>
-                </p>
-            </div>
+            <for id="game-options">
+                <button class="start-btn">Empezar</button>
+                <button class="restart-btn">Reiniciar</button>
+                <div class="time">
+                    <span id="min">00</span>:<span id="sec">00</span>:<span id="msec">00</span>
+                </div>
+            </for>
         </div>
     </div>
 </body>
