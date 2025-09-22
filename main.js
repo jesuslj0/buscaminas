@@ -45,6 +45,74 @@ class MapStorage {
 
 const mapStorage = new MapStorage();
 
+function saveGameState(storage) {
+    const cells = Array.from(document.querySelectorAll(".map-container > div")).map(c => ({
+        id: c.dataset.id,
+        isBomb: c.dataset.isBomb,
+        isFlag: c.classList.contains("flag"),
+        isRevealed: c.classList.contains("revealed"),
+    }));
+
+    const state = {
+        size: Math.sqrt(cells.length),
+        mines: Number(document.querySelector(".mines-span").textContent.split(" ")[0]),
+        flags: Number(document.querySelector(".flag-span").textContent),
+        timer: {
+            min: timer.min,
+            sec: timer.sec,
+            msec: timer.msec
+        },
+        cells
+    };
+
+    mapStorage.save(state);
+}
+
+function loadGameState() {
+    const state = mapStorage.load();
+    if (!state) return;
+
+    createMap(state.size); // mapa vacío
+
+    const cells = document.querySelectorAll(".map-container > div");
+    for (const c of cells) {
+        const saved = state.cells.find(s => s.id === c.dataset.id);
+        if (!saved) continue;
+
+        c.dataset.isBomb = saved.isBomb;
+
+        if (saved.isFlag) {
+            c.classList.add("flag");
+        }
+
+        if (saved.isRevealed) {
+            c.classList.add("revealed");
+
+            if (saved.isBomb === "false") {
+                const adjacent = countAdjacentBombs(Number(c.dataset.id), state.size);
+                if (adjacent > 0) {
+                    c.textContent = adjacent;
+                    c.style.color = getNumberColor(adjacent); // función auxiliar
+                }
+            }
+        }
+    }
+
+    document.querySelector(".flag-span").textContent = String(state.flags);
+    document.querySelector(".flag-span-max").textContent = String(state.mines);
+    document.querySelector(".mines-span").textContent = `${state.mines} minas`;
+
+    timer.min = state.timer.min;
+    timer.sec = state.timer.sec;
+    timer.msec = state.timer.msec;
+    timer.updateDisplay();
+}
+
+function getNumberColor(n) {
+    const colors = ["", "blue", "green", "red", "purple", "maroon", "turquoise", "black", "gray"];
+    return colors[n] || "black";
+}
+
 class Timer {
     constructor(minId, secId, msecId) {
         this.minSpan = document.getElementById(minId);
@@ -124,20 +192,35 @@ function putMines(size, mines) {
 
 function revealFullMap() {
     const cells = document.querySelectorAll(".map-container > div");
+    const size = Math.sqrt(cells.length);
+
     for (const c of cells) {
         c.classList.add("revealed");
+        c.classList.remove("flag");
+
+        if (c.dataset.isBomb === "true") {
+            c.classList.add("bomb");
+        } else {
+            const adjacent = countAdjacentBombs(Number(c.dataset.id), size);
+            if (adjacent > 0) {
+                c.textContent = adjacent;
+                c.style.color = getNumberColor(adjacent);
+            }
+        }
     }
 }
 
+
 function revealCell(cell) {
     if (cell.classList.contains("revealed")) return;
+    if (cell.dataset.isFlag == "true") return;
 
     cell.classList.add("revealed");
     cell.classList.remove("hidden");
 
     if (cell.dataset.isBomb === "true") {
-        alert("¡BOOM! Fin del juego.");
         revealFullMap();
+        alert("¡BOOM! Fin del juego.");
         timer.pause();
         return;
     }
@@ -204,6 +287,59 @@ function revealNeighbors(cellId, size) {
     });
 }
 
+function putFlag(cell) {
+    let nFlags = Number(document.querySelector(".flag-span").textContent);
+    const maxNFlags = Number(document.querySelector(".mines-span").textContent.split(" ")[0]);
+
+    if (cell.classList.contains("revealed")) {
+        return;
+    }
+
+    if (cell.classList.contains("flag")) {
+        cell.classList.remove("flag");
+        cell.classList.add("hidden");
+        cell.dataset.isFlag = "false";
+        nFlags--;
+    } else {
+        if (nFlags >= maxNFlags) {
+            alert("Máximo número de banderas colocadas");
+            return;
+        }
+        cell.classList.add("flag");
+        cell.classList.remove("hidden");
+        cell.dataset.isFlag = "true";
+        nFlags++;
+    }
+
+    document.querySelector(".flag-span").textContent = String(nFlags);
+    document.querySelector(".flag-span-max").textContent = String(maxNFlags);
+}
+
+function checkGame() {
+    const maxNFlags = Number(document.querySelector(".mines-span").textContent.split(" ")[0]);
+    const nFlags = Number(document.querySelector(".flag-span").textContent);
+
+    if (nFlags !== maxNFlags) return;
+
+    const bombs = document.querySelectorAll(".map-container > div[data-is-bomb='true']");
+    for (const bomb of bombs) {
+        if (!bomb.classList.contains("flag")) {
+            return;
+        }
+    }
+
+    timer.pause();
+    revealFullMap();
+    alert("¡Has ganado!");
+
+    // Bloquear interacción
+    const cells = document.querySelectorAll(".map-container > div");
+    for (const cell of cells) {
+        const newCell = cell.cloneNode(true);
+        cell.replaceWith(newCell); // elimina listeners
+    }
+}
+
 function createMap(size) {
     mapContainer.innerHTML = "";
 
@@ -233,9 +369,19 @@ function createMap(size) {
             
             timer.start();
             revealCell(cell);
+            saveGameState(mapStorage);
         })
+
+        cell.addEventListener("contextmenu", ev => {
+            ev.preventDefault();
+            putFlag(cell);
+            saveGameState(mapStorage);
+            checkGame();
+        });
         mapContainer.appendChild(cell);
     }
+
+    mapContainer.style.display = "grid";
 
     dataIndex = 0;
 }
@@ -264,6 +410,12 @@ document.addEventListener("DOMContentLoaded", event => {
     document.querySelector('.restart-btn').setAttribute("disabled", true);
     document.querySelector('.start-btn').setAttribute("disabled", true);
 
+    // Poner mapa si hay uno guardado 
+    if (mapStorage.load() !== null) {
+        loadGameState();
+        document.querySelector('.start-btn').setAttribute("disabled", false);
+    }
+
     mapForm.addEventListener("submit", ev => {
         ev.preventDefault()
         const level = mapSelect.value;
@@ -280,7 +432,10 @@ document.addEventListener("DOMContentLoaded", event => {
         putMines(selectedLevel.size, selectedLevel.mines);
 
         document.querySelector('.start-btn').removeAttribute("disabled");
-        mapStorage.save();
+        const mines = document.querySelector('.mines-span').textContent.split(' ')[0];
+        document.querySelector('.flag-span-max').textContent = `${mines}`;
+        document.querySelector('.flag-span').textContent = "0";
+        saveGameState(mapStorage);
     })
 
     const startButton = document.querySelector('.start-btn');
@@ -293,15 +448,27 @@ document.addEventListener("DOMContentLoaded", event => {
 
     const restartButton = document.querySelector('.restart-btn');
     restartButton.addEventListener('click', ev => {
-        event.preventDefault();
+        ev.preventDefault();
         document.querySelector('#map-options').style.display = "flex";
-        const cells = document.querySelectorAll(".map-container > div");
-        for (const c of cells) {
-            c.classList.remove("revealed");
-            c.classList.add("hidden");
-            c.textContent = "";
-        }
+
+        const level = mapSelect.value;
+        const levels = {
+            easy: easyLevel,
+            medium: mediumLevel,
+            hard: hardLevel,
+            default: easyLevel
+        };
+        const selectedLevel = levels[level] || levels.default;
+
+        createMap(selectedLevel.size);
+        putMines(selectedLevel.size, selectedLevel.mines);
+
         document.querySelector("#submit-btn").textContent = "Actualizar Mapa";
         timer.reset();
-    })
-})
+        document.querySelector('.flag-span').textContent = "0";
+        document.querySelector('.flag-span-max').textContent = String(selectedLevel.mines);
+        document.querySelector('.mines-span').textContent = `${selectedLevel.mines} minas`;
+
+        mapStorage.clear();
+    });
+});
